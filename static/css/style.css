@@ -1211,3 +1211,236 @@ body.dark-theme .tweet-avatar {
     border-radius: 50%;
 }
 
+/* Date filter sidebar inputs */
+.filter-select {
+    width: 100%;
+    padding: 0.75rem;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    outline: none;
+    cursor: pointer;
+    transition: border-color var(--transition-fast);
+}
+
+.filter-select:focus {
+    border-color: var(--primary-color);
+}
+
+.custom-date-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+    padding: 0.75rem;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    animation: fadeIn var(--transition-fast) forwards;
+}
+
+.date-input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.date-input-group label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+}
+
+.date-input {
+    width: 100%;
+    padding: 0.5rem;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    outline: none;
+}
+
+.date-input:focus {
+    border-color: var(--primary-color);
+}
+
+/* Starred badge dot and active icon styling */
+.badge-dot.starred {
+    background-color: #ffd400;
+}
+
+.card-action-btn.star-btn:hover,
+.card-action-btn.star-btn.active {
+    background-color: rgba(255, 212, 0, 0.1);
+    color: #ffd400;
+    border-color: rgba(255, 212, 0, 0.3);
+}
+
+/* Unread Indicator dot on cards */
+.unread-dot {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    width: 8px;
+    height: 8px;
+    background-color: #1d9bf0;
+    border-radius: 50%;
+    box-shadow: 0 0 8px rgba(29, 155, 240, 0.6);
+    pointer-events: none;
+}
+
+/* Checkbox overlay inside cards for batch selection */
+.update-card {
+    padding-left: 3.5rem; /* Make room for checkbox */
+}
+
+.card-select-container {
+    position: absolute;
+    left: 1.25rem;
+    top: 1.5rem;
+    cursor: pointer;
+    user-select: none;
+    display: block;
+    height: 20px;
+    width: 20px;
+}
+
+.card-select-container input {
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+    height: 0;
+    width: 0;
+}
+
+.card-select-checkmark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 20px;
+    width: 20px;
+    background-color: transparent;
+    border: 2px solid var(--border-color);
+    border-radius: 6px;
+    transition: all var(--transition-fast);
+}
+
+.card-select-container:hover input ~ .card-select-checkmark,
+.card-select-container input:checked ~ .card-select-checkmark {
+    border-color: var(--primary-color);
+}
+
+.card-select-container input:checked ~ .card-select-checkmark {
+    background-color: var(--primary-color);
+}
+
+.card-select-checkmark:after {
+    content: "";
+    position: absolute;
+    display: none;
+}
+
+.card-select-container input:checked ~ .card-select-checkmark:after {
+    display: block;
+}
+
+.card-select-container .card-select-checkmark:after {
+    left: 6px;
+    top: 2px;
+    width: 4px;
+    height: 9px;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+/* Selected and Read Card States */
+.update-card.selected {
+    border-color: var(--primary-color);
+    box-shadow: 0 4px 20px rgba(99, 102, 241, 0.1);
+    background-color: rgba(99, 102, 241, 0.02);
+}
+
+body.light-theme .update-card.selected {
+    background-color: rgba(99, 102, 241, 0.02);
+}
+
+.update-card.read {
+    opacity: 0.75;
+}
+
+/* Floating Batch Actions Bar */
+.batch-actions-bar {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translate(-50%, 100px); /* Initially off-screen */
+    background-color: rgba(20, 22, 32, 0.8);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 0.75rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    z-index: 999;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s ease;
+    width: auto;
+    max-width: 90%;
+}
+
+body.light-theme .batch-actions-bar {
+    background-color: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.15);
+}
+
+.batch-actions-bar.active {
+    transform: translate(-50%, 0);
+    opacity: 1;
+    pointer-events: auto;
+}
+
+#batch-count-text {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.batch-actions-buttons {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.batch-actions-buttons .btn {
+    padding: 0.5rem 0.875rem;
+    border-radius: 8px;
+    font-size: 0.8rem;
+}
+
+.clear-selection-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.5rem;
+    transition: color var(--transition-fast);
+}
+
+.clear-selection-btn:hover {
+    color: var(--issue-color);
+}
+
+

@@ -6,7 +6,19 @@ let activeFilters = {
     type: 'all',
     search: ''
 };
+let activeDateFilter = {
+    type: 'all',
+    start: null,
+    end: null
+};
 let currentEditUpdate = null; // Currently editing update in modal
+
+// Starred, Read, and Batch state
+let starredIds = JSON.parse(localStorage.getItem('starred_ids') || '[]');
+let readIds = JSON.parse(localStorage.getItem('read_ids') || '[]');
+let selectedUpdateIds = new Set();
+let loadedDatesCount = 5; // Start with showing 5 dates (Infinite scroll)
+const datesIncrement = 5;
 
 // DOM Elements
 const notesContainer = document.getElementById('notes-container');
@@ -27,6 +39,21 @@ const countFeature = document.getElementById('count-feature');
 const countIssue = document.getElementById('count-issue');
 const countDeprecation = document.getElementById('count-deprecation');
 const countOther = document.getElementById('count-other');
+const countStarred = document.getElementById('count-starred');
+
+// Date filter elements
+const dateRangeSelect = document.getElementById('date-range-select');
+const customDateInputs = document.getElementById('custom-date-inputs');
+const startDateInput = document.getElementById('start-date');
+const endDateInput = document.getElementById('end-date');
+
+// Batch action elements
+const batchActionsBar = document.getElementById('batch-actions-bar');
+const batchCountText = document.getElementById('batch-count-text');
+const batchCopyBtn = document.getElementById('batch-copy-btn');
+const batchCsvBtn = document.getElementById('batch-csv-btn');
+const batchReadBtn = document.getElementById('batch-read-btn');
+const batchClearBtn = document.getElementById('batch-clear-btn');
 
 // Stats elements
 const statTotalEntries = document.getElementById('stat-total-entries');
@@ -88,9 +115,49 @@ function setupEventListeners() {
         clearTimeout(searchTimeout);
         searchTimeout = setTimeout(() => {
             activeFilters.search = e.target.value.trim().toLowerCase();
+            loadedDatesCount = 5; // Reset infinite scroll count on search
             applyFilters();
         }, 200);
     });
+
+    // Date Range Selection
+    if (dateRangeSelect) {
+        dateRangeSelect.addEventListener('change', (e) => {
+            const val = e.target.value;
+            activeDateFilter.type = val;
+            if (val === 'custom') {
+                customDateInputs.style.display = 'flex';
+            } else {
+                customDateInputs.style.display = 'none';
+            }
+            loadedDatesCount = 5; // Reset infinite scroll count
+            applyFilters();
+        });
+    }
+
+    // Custom Date inputs
+    if (startDateInput) {
+        startDateInput.addEventListener('input', () => {
+            loadedDatesCount = 5;
+            applyFilters();
+        });
+    }
+    if (endDateInput) {
+        endDateInput.addEventListener('input', () => {
+            loadedDatesCount = 5;
+            applyFilters();
+        });
+    }
+
+    // Infinite scroll listener inside main content panel
+    const mainContent = document.querySelector('.main-content');
+    if (mainContent) {
+        mainContent.addEventListener('scroll', () => {
+            if (mainContent.scrollTop + mainContent.clientHeight >= mainContent.scrollHeight - 120) {
+                loadMoreDates();
+            }
+        });
+    }
 
     // Type Filter Badges
     document.querySelectorAll('.filter-badge').forEach(badge => {
@@ -98,6 +165,7 @@ function setupEventListeners() {
             document.querySelectorAll('.filter-badge').forEach(b => b.classList.remove('active'));
             badge.classList.add('active');
             activeFilters.type = badge.dataset.type;
+            loadedDatesCount = 5; // Reset infinite scroll count on filter
             applyFilters();
         });
     });
@@ -133,6 +201,12 @@ function setupEventListeners() {
     if (exportCsvBtn) {
         exportCsvBtn.addEventListener('click', exportToCSV);
     }
+
+    // Batch Actions buttons
+    if (batchCopyBtn) batchCopyBtn.addEventListener('click', copySelectedUpdates);
+    if (batchCsvBtn) batchCsvBtn.addEventListener('click', exportSelectedToCSV);
+    if (batchReadBtn) batchReadBtn.addEventListener('click', markSelectedAsRead);
+    if (batchClearBtn) batchClearBtn.addEventListener('click', clearBatchSelection);
 }
 
 // Fetch Release Notes from backend
@@ -285,6 +359,9 @@ function updateStatsAndFiltersCount() {
     countIssue.textContent = counts.issue;
     countDeprecation.textContent = counts.deprecation;
     countOther.textContent = counts.other;
+    if (countStarred) {
+        countStarred.textContent = starredIds.length;
+    }
 }
 
 // Filter and render updates
@@ -294,9 +371,13 @@ function applyFilters() {
 
     // Perform Filter
     const filtered = parsedUpdates.filter(item => {
-        // Type filter
-        if (activeFilters.type !== 'all' && item.typeName !== activeFilters.type) {
-            return false;
+        // Type/Starred filter
+        if (activeFilters.type !== 'all') {
+            if (activeFilters.type === 'starred') {
+                if (!starredIds.includes(item.id)) return false;
+            } else if (item.typeName !== activeFilters.type) {
+                return false;
+            }
         }
         // Search filter
         if (activeFilters.search) {
@@ -304,6 +385,31 @@ function applyFilters() {
                                   item.type.toLowerCase().includes(activeFilters.search) ||
                                   item.date.toLowerCase().includes(activeFilters.search);
             if (!matchesSearch) return false;
+        }
+        // Date range filter
+        const itemDate = new Date(item.date);
+        const today = new Date();
+        today.setHours(23, 59, 59, 999);
+
+        if (activeDateFilter.type === '7days') {
+            const diffTime = Math.abs(today - itemDate);
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            if (diffDays > 7) return false;
+        } else if (activeDateFilter.type === '30days') {
+            const diffTime = Math.abs(today - itemDate);
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            if (diffDays > 30) return false;
+        } else if (activeDateFilter.type === 'custom') {
+            if (startDateInput && startDateInput.value) {
+                const start = new Date(startDateInput.value);
+                start.setHours(0, 0, 0, 0);
+                if (itemDate < start) return false;
+            }
+            if (endDateInput && endDateInput.value) {
+                const end = new Date(endDateInput.value);
+                end.setHours(23, 59, 59, 999);
+                if (itemDate > end) return false;
+            }
         }
         return true;
     });
@@ -334,6 +440,10 @@ function updateActiveFiltersBar() {
     if (activeFilters.search) {
         list.push(`<span class="active-filter-tag">Search: "${activeFilters.search}"<span class="active-filter-remove" onclick="removeFilter('search')">&times;</span></span>`);
     }
+    if (activeDateFilter.type !== 'all') {
+        let label = activeDateFilter.type === 'custom' ? 'Custom Date' : activeDateFilter.type;
+        list.push(`<span class="active-filter-tag">${label.toUpperCase()}<span class="active-filter-remove" onclick="removeFilter('date')">&times;</span></span>`);
+    }
 
     if (list.length > 0) {
         activeFiltersList.innerHTML = list.join('');
@@ -353,7 +463,14 @@ window.removeFilter = function(filterKey) {
     } else if (filterKey === 'search') {
         activeFilters.search = '';
         searchInput.value = '';
+    } else if (filterKey === 'date') {
+        activeDateFilter.type = 'all';
+        if (dateRangeSelect) dateRangeSelect.value = 'all';
+        if (customDateInputs) customDateInputs.style.display = 'none';
+        if (startDateInput) startDateInput.value = '';
+        if (endDateInput) endDateInput.value = '';
     }
+    loadedDatesCount = 5;
     applyFilters();
 };
 
@@ -361,13 +478,19 @@ function resetFilters() {
     activeFilters.type = 'all';
     activeFilters.search = '';
     searchInput.value = '';
+    activeDateFilter.type = 'all';
+    if (dateRangeSelect) dateRangeSelect.value = 'all';
+    if (customDateInputs) customDateInputs.style.display = 'none';
+    if (startDateInput) startDateInput.value = '';
+    if (endDateInput) endDateInput.value = '';
     document.querySelectorAll('.filter-badge').forEach(b => {
         b.classList.toggle('active', b.dataset.type === 'all');
     });
+    loadedDatesCount = 5;
     applyFilters();
 }
 
-// Render parsed updates grouped by Date
+// Render parsed updates grouped by Date (including Infinite Scroll slicing)
 function renderUpdates(updates) {
     notesContainer.innerHTML = '';
 
@@ -380,8 +503,14 @@ function renderUpdates(updates) {
         groups[item.date].push(item);
     });
 
+    // Get sorted dates descending
+    const sortedDates = Object.keys(groups).sort((a, b) => new Date(b) - new Date(a));
+    
+    // Slice dates for Infinite Scroll
+    const slicedDates = sortedDates.slice(0, loadedDatesCount);
+
     // Render groups
-    Object.keys(groups).forEach(date => {
+    slicedDates.forEach(date => {
         const dateGroupDiv = document.createElement('div');
         dateGroupDiv.className = 'date-group';
 
@@ -400,14 +529,30 @@ function renderUpdates(updates) {
         dateGroupDiv.appendChild(headerDiv);
 
         groups[date].forEach(item => {
+            const isStarred = starredIds.includes(item.id);
+            const isRead = readIds.includes(item.id);
+            const isSelected = selectedUpdateIds.has(item.id);
+
             const cardDiv = document.createElement('div');
-            cardDiv.className = 'update-card';
+            cardDiv.className = `update-card ${isRead ? 'read' : ''} ${isSelected ? 'selected' : ''}`;
             cardDiv.dataset.id = item.id;
 
             cardDiv.innerHTML = `
+                <label class="card-select-container">
+                    <input type="checkbox" class="card-select-checkbox" data-id="${item.id}" ${isSelected ? 'checked' : ''}>
+                    <span class="card-select-checkmark"></span>
+                </label>
+                
+                ${!isRead ? '<div class="unread-dot" title="Unread update"></div>' : ''}
+
                 <div class="card-header">
                     <span class="type-badge ${item.typeName}">${item.type}</span>
                     <div class="card-actions">
+                        <button class="card-action-btn star-btn ${isStarred ? 'active' : ''}" title="${isStarred ? 'Unstar update' : 'Star update'}">
+                            <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="${isStarred ? 'currentColor' : 'none'}" stroke-linecap="round" stroke-linejoin="round">
+                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                            </svg>
+                        </button>
                         <button class="card-action-btn copy-btn" title="Copy text to clipboard">
                             <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -432,13 +577,42 @@ function renderUpdates(updates) {
                 link.setAttribute('rel', 'noopener noreferrer');
             });
 
+            // Bind checkbox select toggle
+            const checkbox = cardDiv.querySelector('.card-select-checkbox');
+            checkbox.addEventListener('change', (e) => {
+                const checked = e.target.checked;
+                if (checked) {
+                    selectedUpdateIds.add(item.id);
+                    cardDiv.classList.add('selected');
+                } else {
+                    selectedUpdateIds.delete(item.id);
+                    cardDiv.classList.remove('selected');
+                }
+                updateBatchActionsBar();
+            });
+
+            // Bind card body click to mark read (excluding action clicks)
+            cardDiv.addEventListener('click', (e) => {
+                if (e.target.closest('.card-action-btn') || e.target.closest('.card-select-container') || e.target.tagName === 'A') {
+                    return;
+                }
+                markAsRead(item.id);
+            });
+
+            // Bind Star Button click handler
+            cardDiv.querySelector('.star-btn').addEventListener('click', () => {
+                toggleStarUpdate(item.id);
+            });
+
             // Bind Copy Button click handler
             cardDiv.querySelector('.copy-btn').addEventListener('click', () => {
+                markAsRead(item.id);
                 copyCardToClipboard(item);
             });
 
             // Bind Tweet Button click handler
             cardDiv.querySelector('.tweet-btn').addEventListener('click', () => {
+                markAsRead(item.id);
                 showTweetModal(item);
             });
 
@@ -665,11 +839,9 @@ function exportToCSV() {
     }
 
     const csvRows = [];
-    // CSV Headers
     csvRows.push('"Date","Type","Content","Link"');
 
     currentFilteredUpdates.forEach(item => {
-        // Double quotes are escaped by doubling them in CSV standard
         const dateCell = item.date.replace(/"/g, '""');
         const typeCell = item.type.replace(/"/g, '""');
         const textCell = item.text.replace(/"/g, '""');
@@ -678,19 +850,164 @@ function exportToCSV() {
         csvRows.push(`"${dateCell}","${typeCell}","${textCell}","${linkCell}"`);
     });
 
-    const csvString = csvRows.join('\r\n');
+    triggerCSVDownload(csvRows.join('\r\n'), `bigquery_release_notes_${new Date().toISOString().slice(0, 10)}.csv`);
+    showToast(`Exported ${currentFilteredUpdates.length} updates to CSV!`, 'success');
+}
+
+// Trigger CSV string download
+function triggerCSVDownload(csvString, filename) {
     const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-
     const downloadLink = document.createElement('a');
     downloadLink.setAttribute('href', url);
-    downloadLink.setAttribute('download', `bigquery_release_notes_${new Date().toISOString().slice(0, 10)}.csv`);
+    downloadLink.setAttribute('download', filename);
     document.body.appendChild(downloadLink);
     downloadLink.click();
     document.body.removeChild(downloadLink);
     URL.revokeObjectURL(url);
+}
 
-    showToast(`Exported ${currentFilteredUpdates.length} updates to CSV!`, 'success');
+// Load more dates on Infinite scroll scroll-down
+function loadMoreDates() {
+    // Get list of unique dates matching filters
+    const groups = {};
+    currentFilteredUpdates.forEach(item => {
+        groups[item.date] = true;
+    });
+    const uniqueDates = Object.keys(groups);
+
+    if (loadedDatesCount < uniqueDates.length) {
+        loadedDatesCount += datesIncrement;
+        
+        // Quick update without fully losing scroll focus
+        const mainContent = document.querySelector('.main-content');
+        const prevScrollTop = mainContent ? mainContent.scrollTop : 0;
+        
+        renderUpdates(currentFilteredUpdates);
+        
+        if (mainContent) mainContent.scrollTop = prevScrollTop;
+    }
+}
+
+// Star/Unstar a release update
+function toggleStarUpdate(id) {
+    const idx = starredIds.indexOf(id);
+    if (idx === -1) {
+        starredIds.push(id);
+        showToast('Added to Starred list', 'success');
+    } else {
+        starredIds.splice(idx, 1);
+        showToast('Removed from Starred list', 'info');
+    }
+    
+    // Save to localStorage
+    localStorage.setItem('starred_ids', JSON.stringify(starredIds));
+    
+    // Refresh count on sidebar
+    if (countStarred) countStarred.textContent = starredIds.length;
+    
+    // Re-render
+    applyFilters();
+}
+
+// Mark an update as read
+function markAsRead(id) {
+    if (readIds.includes(id)) return;
+    
+    readIds.push(id);
+    localStorage.setItem('read_ids', JSON.stringify(readIds));
+    
+    // Find the card element in DOM and dynamically update classes to prevent full re-render flickering
+    const cardEl = document.querySelector(`.update-card[data-id="${id}"]`);
+    if (cardEl) {
+        cardEl.classList.add('read');
+        const dot = cardEl.querySelector('.unread-dot');
+        if (dot) dot.remove();
+    }
+}
+
+// Batch Actions Logic
+function updateBatchActionsBar() {
+    if (selectedUpdateIds.size > 0) {
+        batchActionsBar.classList.add('active');
+        batchCountText.textContent = `${selectedUpdateIds.size} update(s) selected`;
+    } else {
+        batchActionsBar.classList.remove('active');
+    }
+}
+
+function clearBatchSelection() {
+    selectedUpdateIds.clear();
+    document.querySelectorAll('.card-select-checkbox').forEach(cb => cb.checked = false);
+    document.querySelectorAll('.update-card').forEach(card => card.classList.remove('selected'));
+    updateBatchActionsBar();
+}
+
+// Batch Copy to clipboard
+async function copySelectedUpdates() {
+    if (selectedUpdateIds.size === 0) return;
+    
+    const selectedList = [];
+    selectedUpdateIds.forEach(id => {
+        const item = parsedUpdates.find(u => u.id === id);
+        if (item) {
+            selectedList.push(`- BigQuery ${item.type} (${item.date}): ${item.text} [Docs: ${item.link}]`);
+            markAsRead(id);
+        }
+    });
+
+    const consolidatedText = `BigQuery Release Notes Summary:\n\n${selectedList.join('\n\n')}`;
+    
+    try {
+        await navigator.clipboard.writeText(consolidatedText);
+        showToast(`Copied ${selectedUpdateIds.size} updates to clipboard!`, 'success');
+        clearBatchSelection();
+    } catch (err) {
+        showToast('Copy failed', 'error');
+        console.error('Batch copy failed:', err);
+    }
+}
+
+// Batch Export to CSV
+function exportSelectedToCSV() {
+    if (selectedUpdateIds.size === 0) return;
+
+    const csvRows = [];
+    csvRows.push('"Date","Type","Content","Link"');
+
+    selectedUpdateIds.forEach(id => {
+        const item = parsedUpdates.find(u => u.id === id);
+        if (item) {
+            const dateCell = item.date.replace(/"/g, '""');
+            const typeCell = item.type.replace(/"/g, '""');
+            const textCell = item.text.replace(/"/g, '""');
+            const linkCell = item.link.replace(/"/g, '""');
+            csvRows.push(`"${dateCell}","${typeCell}","${textCell}","${linkCell}"`);
+            markAsRead(id);
+        }
+    });
+
+    triggerCSVDownload(csvRows.join('\r\n'), `bigquery_release_notes_selected_${new Date().toISOString().slice(0, 10)}.csv`);
+    showToast(`Exported ${selectedUpdateIds.size} updates to CSV!`, 'success');
+    clearBatchSelection();
+}
+
+// Batch Mark as Read
+function markSelectedAsRead() {
+    if (selectedUpdateIds.size === 0) return;
+
+    selectedUpdateIds.forEach(id => {
+        if (!readIds.includes(id)) {
+            readIds.push(id);
+        }
+    });
+
+    localStorage.setItem('read_ids', JSON.stringify(readIds));
+    showToast(`Marked ${selectedUpdateIds.size} updates as read`, 'success');
+    
+    // Refresh DOM to show read opacity and remove dots
+    clearBatchSelection();
+    applyFilters();
 }
 
 // Add stylesheet rules for fade out animation if not in CSS

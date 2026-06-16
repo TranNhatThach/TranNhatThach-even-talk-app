@@ -40,6 +40,26 @@
             </div>
 
             <div class="sidebar-section">
+                <h3>Date Filter</h3>
+                <select id="date-range-select" class="filter-select">
+                    <option value="all">All Time</option>
+                    <option value="7days">Last 7 Days</option>
+                    <option value="30days">Last 30 Days</option>
+                    <option value="custom">Custom Range</option>
+                </select>
+                <div id="custom-date-inputs" class="custom-date-inputs" style="display: none;">
+                    <div class="date-input-group">
+                        <label for="start-date">Start Date</label>
+                        <input type="date" id="start-date" class="date-input">
+                    </div>
+                    <div class="date-input-group">
+                        <label for="end-date">End Date</label>
+                        <input type="date" id="end-date" class="date-input">
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
                 <h3>Update Type Filter</h3>
                 <div class="filter-badges" id="type-filters">
                     <button class="filter-badge active" data-type="all">
@@ -66,6 +86,11 @@
                         <span class="badge-dot other"></span>
                         Other
                         <span class="count-pill" id="count-other">0</span>
+                    </button>
+                    <button class="filter-badge" data-type="starred">
+                        <span class="badge-dot starred"></span>
+                        Starred
+                        <span class="count-pill" id="count-starred">0</span>
                     </button>
                 </div>
             </div>
@@ -277,6 +302,36 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Floating Batch Actions Bar -->
+    <div id="batch-actions-bar" class="batch-actions-bar">
+        <span id="batch-count-text">0 updates selected</span>
+        <div class="batch-actions-buttons">
+            <button id="batch-copy-btn" class="btn btn-secondary">
+                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span>Copy Selected</span>
+            </button>
+            <button id="batch-csv-btn" class="btn btn-secondary">
+                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span>Export CSV</span>
+            </button>
+            <button id="batch-read-btn" class="btn btn-secondary">
+                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+                <span>Mark Read</span>
+            </button>
+            <button id="batch-clear-btn" class="clear-selection-btn">Cancel</button>
         </div>
     </div>
 
