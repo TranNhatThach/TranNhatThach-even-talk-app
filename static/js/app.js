@@ -1,6 +1,7 @@
 // Global State
 let releaseEntries = []; // Raw entries from Flask
 let parsedUpdates = []; // Structured sub-updates
+let currentFilteredUpdates = []; // Stored active updates for CSV export
 let activeFilters = {
     type: 'all',
     search: ''
@@ -15,11 +16,10 @@ const emptyState = document.getElementById('empty-state');
 const refreshBtn = document.getElementById('refresh-btn');
 const refreshIcon = document.getElementById('refresh-icon');
 const retryBtn = document.getElementById('retry-btn');
+const exportCsvBtn = document.getElementById('export-csv-btn');
 const lastUpdatedSpan = document.getElementById('last-updated');
 const searchInput = document.getElementById('search-input');
-const themeToggleBtn = document.getElementById('theme-toggle');
-const sunIcon = themeToggleBtn.querySelector('.sun-icon');
-const moonIcon = themeToggleBtn.querySelector('.moon-icon');
+const headerThemeCheckbox = document.getElementById('header-theme-checkbox');
 
 // Filter count elements
 const countAll = document.getElementById('count-all');
@@ -61,30 +61,22 @@ document.addEventListener('DOMContentLoaded', () => {
 function initTheme() {
     const savedTheme = localStorage.getItem('theme') || 'dark-theme';
     document.body.className = savedTheme;
-    updateThemeIcons(savedTheme);
-}
-
-function updateThemeIcons(theme) {
-    if (theme === 'dark-theme') {
-        sunIcon.style.display = 'block';
-        moonIcon.style.display = 'none';
-    } else {
-        sunIcon.style.display = 'none';
-        moonIcon.style.display = 'block';
+    if (headerThemeCheckbox) {
+        headerThemeCheckbox.checked = (savedTheme === 'light-theme');
     }
 }
 
 // Event Listeners
 function setupEventListeners() {
-    // Theme Toggle
-    themeToggleBtn.addEventListener('click', () => {
-        const isDark = document.body.classList.contains('dark-theme');
-        const newTheme = isDark ? 'light-theme' : 'dark-theme';
-        document.body.className = newTheme;
-        localStorage.setItem('theme', newTheme);
-        updateThemeIcons(newTheme);
-        showToast(`Switched to ${isDark ? 'light' : 'dark'} mode`, 'info');
-    });
+    // Theme Toggle Switch in Header
+    if (headerThemeCheckbox) {
+        headerThemeCheckbox.addEventListener('change', (e) => {
+            const newTheme = e.target.checked ? 'light-theme' : 'dark-theme';
+            document.body.className = newTheme;
+            localStorage.setItem('theme', newTheme);
+            showToast(`Switched to ${e.target.checked ? 'light' : 'dark'} mode`, 'info');
+        });
+    }
 
     // Refresh Feed
     refreshBtn.addEventListener('click', fetchReleaseNotes);
@@ -136,6 +128,11 @@ function setupEventListeners() {
     // Composer Actions
     copyTweetBtn.addEventListener('click', copyTweetToClipboard);
     publishTweetBtn.addEventListener('click', openXComposer);
+
+    // CSV Export Action
+    if (exportCsvBtn) {
+        exportCsvBtn.addEventListener('click', exportToCSV);
+    }
 }
 
 // Fetch Release Notes from backend
@@ -311,6 +308,7 @@ function applyFilters() {
         return true;
     });
 
+    currentFilteredUpdates = filtered;
     updateActiveFiltersBar();
 
     if (filtered.length === 0) {
@@ -410,6 +408,12 @@ function renderUpdates(updates) {
                 <div class="card-header">
                     <span class="type-badge ${item.typeName}">${item.type}</span>
                     <div class="card-actions">
+                        <button class="card-action-btn copy-btn" title="Copy text to clipboard">
+                            <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                        </button>
                         <button class="card-action-btn tweet-btn" title="Post this update on X">
                             <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
                                 <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
@@ -426,6 +430,11 @@ function renderUpdates(updates) {
             cardDiv.querySelectorAll('.card-body a').forEach(link => {
                 link.setAttribute('target', '_blank');
                 link.setAttribute('rel', 'noopener noreferrer');
+            });
+
+            // Bind Copy Button click handler
+            cardDiv.querySelector('.copy-btn').addEventListener('click', () => {
+                copyCardToClipboard(item);
             });
 
             // Bind Tweet Button click handler
@@ -634,6 +643,54 @@ function showToast(message, type = 'success') {
             toast.remove();
         });
     }, 4000);
+}
+
+// Copy an individual card's update details to the clipboard
+async function copyCardToClipboard(item) {
+    const copyText = `BigQuery ${item.type} (${item.date}):\n${item.text}\n\nDocumentation: ${item.link}`;
+    try {
+        await navigator.clipboard.writeText(copyText);
+        showToast('Update copied to clipboard!', 'success');
+    } catch (err) {
+        showToast('Failed to copy text', 'error');
+        console.error('Copy to clipboard failed:', err);
+    }
+}
+
+// Export the currently filtered updates to a CSV file
+function exportToCSV() {
+    if (currentFilteredUpdates.length === 0) {
+        showToast('No updates to export', 'error');
+        return;
+    }
+
+    const csvRows = [];
+    // CSV Headers
+    csvRows.push('"Date","Type","Content","Link"');
+
+    currentFilteredUpdates.forEach(item => {
+        // Double quotes are escaped by doubling them in CSV standard
+        const dateCell = item.date.replace(/"/g, '""');
+        const typeCell = item.type.replace(/"/g, '""');
+        const textCell = item.text.replace(/"/g, '""');
+        const linkCell = item.link.replace(/"/g, '""');
+
+        csvRows.push(`"${dateCell}","${typeCell}","${textCell}","${linkCell}"`);
+    });
+
+    const csvString = csvRows.join('\r\n');
+    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const downloadLink = document.createElement('a');
+    downloadLink.setAttribute('href', url);
+    downloadLink.setAttribute('download', `bigquery_release_notes_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(downloadLink);
+    downloadLink.click();
+    document.body.removeChild(downloadLink);
+    URL.revokeObjectURL(url);
+
+    showToast(`Exported ${currentFilteredUpdates.length} updates to CSV!`, 'success');
 }
 
 // Add stylesheet rules for fade out animation if not in CSS
